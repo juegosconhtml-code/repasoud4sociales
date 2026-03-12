@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>BOOM: ECOSISTEMAS</title>
+    <style>
+        :root {
+            --bg: #0d0d1a;
+            --bomba-color: #2c3e50;
+            --arcade-red: #ff3e3e;
+            --arcade-yellow: #f1c40f;
+            --arcade-blue: #3498db;
+            --arcade-green: #2ecc71;
+            /* Cursor de tijeras ampliado al doble de tamaño (64x64) */
+            --cursor-tijeras: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64'><text y='50' font-size='50'>✂️</text></svg>") 32 32, auto;
+            --cursor-tijeras-pointer: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64'><text y='50' font-size='50'>✂️</text></svg>") 32 32, pointer;
+        }
+
+        * { box-sizing: border-box; touch-action: manipulation; }
+
+        body {
+            background-color: var(--bg);
+            color: white;
+            font-family: 'Courier New', Courier, monospace;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+            cursor: var(--cursor-tijeras); /* Cursor de tijeras en toda la pantalla */
+        }
+
+        /* Lienzo para el Confeti (invisible para los clicks) */
+        #confetti-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 9999;
+        }
+
+        /* Capa de Información Superior */
+        #ui-top {
+            width: 100%;
+            padding: 10px;
+            background: rgba(0,0,0,0.5);
+            text-align: center;
+            border-bottom: 2px solid var(--arcade-blue);
+            z-index: 10;
+        }
+
+        #score-panel {
+            font-size: 1.1rem;
+            color: var(--arcade-yellow);
+            margin-bottom: 5px;
+        }
+
+        #question-display {
+            font-size: 1rem;
+            min-height: 50px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 5px 15px;
+        }
+
+        /* Contenedor Central (Bomba) */
+        #game-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            padding: 20px;
+            z-index: 10;
+        }
+
+        #bomb-body {
+            position: relative;
+            width: 240px;
+            height: 240px;
+            background: var(--bomba-color);
+            border-radius: 50%;
+            border: 6px solid #1a252f;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: inset -10px -10px 0px rgba(0,0,0,0.2), 0 0 20px rgba(0,0,0,0.5);
+            transition: background 0.3s;
+        }
+
+        /* Mecha decorativa */
+        #bomb-body::before {
+            content: '';
+            position: absolute;
+            top: -20px;
+            width: 30px;
+            height: 30px;
+            background: #444;
+            clip-path: polygon(20% 0, 80% 0, 100% 100%, 0 100%);
+            z-index: -1;
+        }
+
+        #timer-display {
+            font-size: 3.5rem;
+            color: var(--arcade-red);
+            font-weight: bold;
+            text-shadow: 0 0 10px var(--arcade-red);
+            background: #000;
+            padding: 5px 15px;
+            border: 2px solid #555;
+            border-radius: 10px;
+        }
+
+        /* Mensaje dentro de la bomba al terminar */
+        .bomb-message {
+            text-align: center;
+            padding: 10px;
+        }
+
+        .bomb-message h2 {
+            margin: 0;
+            color: var(--arcade-yellow);
+            font-size: 2.2rem;
+            text-shadow: 2px 2px 0px #000;
+        }
+
+        .bomb-message p {
+            margin: 10px 0;
+            font-size: 1.2rem;
+            font-weight: bold;
+        }
+
+        .btn-retry {
+            background: #fff;
+            color: #000;
+            border: 3px solid #000;
+            padding: 10px 15px;
+            font-family: 'Courier New', Courier, monospace;
+            font-weight: bold;
+            font-size: 1rem;
+            cursor: var(--cursor-tijeras-pointer); /* Cursor de tijeras en botón */
+            border-radius: 5px;
+            box-shadow: 0 4px 0 #555;
+        }
+
+        .btn-retry:active {
+            transform: translateY(4px);
+            box-shadow: none;
+        }
+
+        /* Área de Cables (Inferior) */
+        #cables-container {
+            width: 100%;
+            max-width: 600px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            padding: 20px;
+            margin-top: 10px;
+        }
+
+        .cable-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            cursor: var(--cursor-tijeras-pointer); /* Cursor de tijeras en cables */
+        }
+
+        .cable-wire {
+            width: 20px;
+            height: 40px;
+            background: grey;
+            clip-path: polygon(20% 0, 80% 0, 80% 100%, 20% 100%);
+            transition: all 0.3s;
+        }
+
+        .cable-wire.cut {
+            height: 10px;
+            background: #111 !important;
+            margin-bottom: 30px;
+        }
+
+        .answer-label {
+            background: #fff;
+            color: #000;
+            padding: 8px;
+            width: 100%;
+            text-align: center;
+            font-weight: bold;
+            font-size: 0.85rem;
+            border-radius: 4px;
+            min-height: 50px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 3px solid #777;
+        }
+
+        /* Pantalla de inicio */
+        .overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(13, 13, 26, 0.95);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            padding: 20px;
+            text-align: center;
+        }
+
+        .btn-main {
+            padding: 20px 40px;
+            font-size: 1.5rem;
+            background: var(--arcade-green);
+            color: white;
+            border: none;
+            cursor: var(--cursor-tijeras-pointer); /* Cursor de tijeras en botón */
+            border-radius: 8px;
+            box-shadow: 0 5px 0 #1e8449;
+            font-family: 'Courier New', Courier, monospace;
+            font-weight: bold;
+        }
+
+        .hidden { display: none !important; }
+
+        /* Efecto de temblor para la explosión */
+        .shake {
+            animation: shake-anim 0.5s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        @keyframes shake-anim {
+            10%, 90% { transform: translate3d(-2px, 0, 0); }
+            20%, 80% { transform: translate3d(4px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-8px, 0, 0); }
+            40%, 60% { transform: translate3d(8px, 0, 0); }
+        }
+
+        /* Ajustes para Tablets y Desktop */
+        @media (min-width: 768px) {
+            #bomb-body { width: 320px; height: 320px; }
+            #timer-display { font-size: 4.5rem; }
+            #cables-container { grid-template-columns: 1fr 1fr 1fr 1fr; margin-top: 30px;}
+            #question-display { font-size: 1.5rem; }
+            .answer-label { font-size: 1rem; }
+            .bomb-message h2 { font-size: 3rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="confetti-canvas"></canvas>
+
+    <div id="ui-top">
+        <div id="score-panel">PREGUNTA: <span id="q-count">0</span>/15 | PUNTOS: <span id="points">0</span></div>
+        <div id="question-display">¡Desactiva la bomba!</div>
+    </div>
+
+    <div id="game-container">
+        <div id="bomb-body">
+            <div id="timer-display">30</div>
+        </div>
+        
+        <div id="cables-container">
+            </div>
+    </div>
+
+    <div id="start-screen" class="overlay">
+        <h1 style="color: var(--arcade-red); font-size: 3rem; margin-bottom: 0;">BOOM</h1>
+        <h2 style="color: var(--arcade-green); margin-top: 0;">ECOSISTEMAS</h2>
+        <p style="font-size: 1.2rem; max-width: 400px; margin-bottom: 30px;">
+            Corta los cables de las respuestas <b>INCORRECTAS</b>.<br><br>
+            ¡Si cortas la respuesta correcta, la bomba explotará!
+        </p>
+        <button class="btn-main" onclick="startGame()">EMPEZAR</button>
+    </div>
+
+    <script>
+        // SISTEMA DE AUDIO WEB API
+        let audioCtx;
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        function playTick() {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(800, audioCtx.currentTime); // Tono alto y corto
+            gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.05);
+            osc.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.05);
+        }
+
+        function playClac() {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.1);
+            gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+            osc.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.1);
+        }
+
+        function playExplosion() {
+            if (!audioCtx) return;
+            const bufferSize = audioCtx.sampleRate * 2; // 2 segundos de explosión
+            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = buffer.getChannelData(0);
+            
+            // Generar ruido blanco
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = Math.random() * 2 - 1;
+            }
+            
+            const noiseSource = audioCtx.createBufferSource();
+            noiseSource.buffer = buffer;
+            
+            // Filtro para hacerlo sonar grave (como una explosión lejana)
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.value = 800;
+            
+            const gainNode = audioCtx.createGain();
+            gainNode.gain.setValueAtTime(1, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 1.5);
+            
+            noiseSource.connect(filter);
+            filter.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            noiseSource.start();
+        }
+
+        const database = [
+            { 
+                q: "¿Qué es un ecosistema?", 
+                a: "Una gran familia donde todos se necesitan", 
+                o: ["Solo el medio físico", "Un grupo de humanos", "Una gran ciudad"] 
+            },
+            { 
+                q: "El ecosistema está formado por:", 
+                a: "Los seres vivos, el medio físico y las relaciones", 
+                o: ["Agua, sol y nubes", "Plantas y hongos", "Rocas, agua y clima"] 
+            },
+            { 
+                q: "El medio físico incluye...", 
+                a: "Las rocas, el agua, el clima y la luz", 
+                o: ["Las plantas y los animales", "Las relaciones de ayuda mutua", "Los hongos y los humanos"] 
+            },
+            { 
+                q: "Un micro-ecosistema puede ser tan pequeño como...", 
+                a: "Un simple charco de agua", 
+                o: ["Un bosque mediterráneo", "Un océano", "El desierto"] 
+            },
+            { 
+                q: "A las cosas que obtenemos de la naturaleza las llamamos:", 
+                a: "Recursos naturales", 
+                o: ["Contaminación", "Basuraleza", "Desarrollo sostenible"] 
+            },
+            { 
+                q: "Un ejemplo de materia prima es...", 
+                a: "Madera de los árboles para muebles", 
+                o: ["Gas natural", "Frutas de la huerta", "Energía solar"] 
+            },
+            { 
+                q: "Usar la naturaleza de forma respetuosa y cuidándola se llama:", 
+                a: "Desarrollo sostenible", 
+                o: ["Sobreexplotación", "Pérdida de Biodiversidad", "Deforestación"] 
+            },
+            { 
+                q: "Plantar un árbol por cada uno que se corta es...", 
+                a: "Reforestación", 
+                o: ["Deforestación", "Contaminación", "Degradación"] 
+            },
+            { 
+                q: "La regla de las 3R significa:", 
+                a: "Reducir, Reutilizar y Reciclar", 
+                o: ["Rocas, Ríos y Reciclar", "Restos, Reutilizar y Reforestar", "Recoger, Reducir y Reusar"] 
+            },
+            { 
+                q: "Cortar demasiados árboles sin plantar nuevos es...", 
+                a: "Deforestación", 
+                o: ["Pérdida de Biodiversidad", "Sobreexplotación", "Reforestación"] 
+            },
+            { 
+                q: "Pescar o cazar tanto que las especies desaparecen es...", 
+                a: "Sobreexplotación", 
+                o: ["Destruir un bosque", "Contaminación de ríos", "Desarrollo sostenible"] 
+            },
+            { 
+                q: "El contenedor azul es para...", 
+                a: "Papel y cartón", 
+                o: ["Envases y plásticos", "Restos de comida (orgánico)", "Pilas y baterías"] 
+            },
+            { 
+                q: "Eco-dependencia significa que:", 
+                a: "Necesitamos a la Naturaleza", 
+                o: ["Nos necesitamos unos a otros", "Nadie puede hacerlo todo solo", "No necesitamos a la Naturaleza"] 
+            },
+            { 
+                q: "Inter-dependencia significa que:", 
+                a: "Nos necesitamos unos a otros", 
+                o: ["Necesitamos a la Naturaleza", "El oxígeno nos lo regalan los árboles", "Podemos hacerlo todo solos"] 
+            },
+            { 
+                q: "¿Quién nos regala el oxígeno que respiramos?", 
+                a: "Los árboles (las plantas y las algas)", 
+                o: ["El clima y la luz", "El contenedor azul", "Las rocas y el agua"] 
+            }
+        ];
+
+        let currentQ = 0;
+        let score = 0;
+        let timer;
+        let timeLeft = 30;
+        let isGameOver = false;
+
+        // SISTEMA DE CONFETI EN CANVAS
+        const canvas = document.getElementById('confetti-canvas');
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+        
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        function shootConfetti(startX, startY, isWin) {
+            particles = [];
+            const colors = isWin ? ['#2ecc71', '#3498db', '#ffffff', '#f1c40f'] : ['#ff3e3e', '#e74c3c', '#c0392b', '#f1c40f', '#000000', '#ffffff'];
+            const particleCount = isWin ? 150 : 400; 
+            
+            for(let i=0; i<particleCount; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = Math.random() * (isWin ? 15 : 25) + 5; 
+                particles.push({
+                    x: startX,
+                    y: startY,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - (isWin ? 5 : 10), 
+                    size: Math.random() * 8 + 4,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    gravity: 0.5,
+                    rotation: Math.random() * 360,
+                    rotationSpeed: Math.random() * 20 - 10
+                });
+            }
+            animateConfetti();
+        }
+
+        function animateConfetti() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            let active = false;
+            particles.forEach(p => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += p.gravity;
+                p.rotation += p.rotationSpeed;
+                if (p.y < canvas.height) active = true;
+
+                ctx.save();
+                ctx.translate(p.x, p.y);
+                ctx.rotate(p.rotation * Math.PI / 180);
+                ctx.fillStyle = p.color;
+                ctx.fillRect(-p.size/2, -p.size/2, p.size, p.size);
+                ctx.restore();
+            });
+            
+            if (active) {
+                requestAnimationFrame(animateConfetti);
+            } else {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+            }
+        }
+
+        // LÓGICA DEL JUEGO
+        function startGame() {
+            initAudio(); // Inicializar contexto de audio al interactuar
+            document.getElementById('start-screen').classList.add('hidden');
+            loadQuestion();
+        }
+
+        function loadQuestion() {
+            if (currentQ >= database.length) {
+                triggerEndGame(true);
+                return;
+            }
+
+            isGameOver = false;
+            const data = database[currentQ];
+            document.getElementById('question-display').innerText = data.q;
+            document.getElementById('q-count').innerText = currentQ + 1;
+            
+            const container = document.getElementById('cables-container');
+            container.innerHTML = '';
+
+            let options = [
+                { text: data.a, correct: true },
+                ...data.o.map(opt => ({ text: opt, correct: false }))
+            ];
+            options.sort(() => Math.random() - 0.5);
+
+            const colors = ['#ff3e3e', '#3498db', '#2ecc71', '#f1c40f'];
+
+            options.forEach((opt, i) => {
+                const div = document.createElement('div');
+                div.className = 'cable-item';
+                div.innerHTML = `
+                    <div class="cable-wire" style="background:${colors[i]}"></div>
+                    <div class="answer-label">${opt.text}</div>
+                `;
+                div.onclick = () => cutCable(div, opt.correct);
+                container.appendChild(div);
+            });
+
+            startTimer();
+        }
+
+        function startTimer() {
+            timeLeft = 30;
+            updateTimerDisplay();
+            clearInterval(timer);
+            timer = setInterval(() => {
+                timeLeft--;
+                updateTimerDisplay();
+                playTick(); // Sonido de tic-tac
+                if (timeLeft <= 0) triggerEndGame(false);
+            }, 1000);
+        }
+
+        function updateTimerDisplay() {
+            const timerEl = document.getElementById('timer-display');
+            if(timerEl) timerEl.innerText = timeLeft;
+        }
+
+        function cutCable(element, isCorrect) {
+            if (isGameOver) return;
+            const wire = element.querySelector('.cable-wire');
+            if (wire.classList.contains('cut')) return;
+
+            wire.classList.add('cut');
+            playClac(); // Sonido al cortar el cable
+
+            if (isCorrect) {
+                triggerEndGame(false);
+            } else {
+                const remaining = Array.from(document.querySelectorAll('.cable-item')).filter(el => 
+                    !el.querySelector('.cable-wire').classList.contains('cut')
+                );
+
+                if (remaining.length === 1) {
+                    clearInterval(timer);
+                    score += 100 + (timeLeft * 10);
+                    document.getElementById('points').innerText = score;
+                    currentQ++;
+                    setTimeout(loadQuestion, 800);
+                }
+            }
+        }
+
+        function triggerEndGame(win) {
+            isGameOver = true;
+            clearInterval(timer);
+            
+            const bombBody = document.getElementById('bomb-body');
+            
+            // Obtener el centro exacto de la bomba
+            const rect = bombBody.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+
+            if (!win) {
+                // Temblor de explosión y sonido
+                playExplosion();
+                document.body.classList.add('shake');
+                setTimeout(() => document.body.classList.remove('shake'), 500);
+                bombBody.style.background = "#8B0000"; 
+                bombBody.style.borderColor = "#4a0000";
+            } else {
+                bombBody.style.background = "var(--arcade-green)";
+            }
+
+            // Disparar las partículas
+            shootConfetti(centerX, centerY, win);
+
+            // Reemplazar el interior de la bomba por el menú
+            bombBody.innerHTML = `
+                <div class="bomb-message">
+                    <h2 style="color:${win ? '#fff' : 'var(--arcade-yellow)'};">
+                        ${win ? '¡SALVADOS!' : '¡BOOOOM!'}
+                    </h2>
+                    <p style="color: #fff;">Puntos: ${score}</p>
+                    <button class="btn-retry" onclick="location.reload()">REINTENTAR</button>
+                </div>
+            `;
+            
+            document.querySelectorAll('.cable-item').forEach(el => el.style.opacity = '0.5');
+        }
+    </script>
+</body>
+</html>
